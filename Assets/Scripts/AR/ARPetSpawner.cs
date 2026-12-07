@@ -1,6 +1,7 @@
 
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 
@@ -18,7 +19,6 @@ namespace DragonPet.AR
 
         [Header("Settings")]
         [SerializeField] private float placementOffset = 0f;
-        [SerializeField] private bool allowReposition = true;
 
         private static readonly List<ARRaycastHit> Hits =
             new List<ARRaycastHit>();
@@ -43,21 +43,37 @@ namespace DragonPet.AR
             {
                 Touch touch = Input.GetTouch(0);
 
-                if (touch.phase == TouchPhase.Began)
+                if (touch.phase == TouchPhase.Began &&
+                    !IsPointerOverUI(touch.fingerId))
+                {
                     TryPlaceDragon(touch.position);
+                }
 
                 return;
             }
 
 #if UNITY_EDITOR
-            if (Input.GetMouseButtonDown(0))
+            if (Input.GetMouseButtonDown(0) &&
+                !IsPointerOverUI(-1))
+            {
                 TryPlaceDragon(Input.mousePosition);
+            }
 #endif
+        }
+
+        private bool IsPointerOverUI(int pointerId)
+        {
+            return EventSystem.current != null &&
+                   EventSystem.current.IsPointerOverGameObject(
+                       pointerId
+                   );
         }
 
         public void TryPlaceDragon(Vector2 screenPosition)
         {
-            if (raycastManager == null || dragonPrefab == null)
+            if (raycastManager == null ||
+                dragonPrefab == null ||
+                arCamera == null)
                 return;
 
             if (!raycastManager.Raycast(
@@ -68,30 +84,28 @@ namespace DragonPet.AR
 
             Pose pose = Hits[0].pose;
 
+            Vector3 position =
+                pose.position + Vector3.up * placementOffset;
+
+            Vector3 forward = Vector3.ProjectOnPlane(
+                arCamera.transform.forward,
+                Vector3.up
+            ).normalized;
+
+            if (forward.sqrMagnitude < 0.001f)
+                forward = Vector3.forward;
+
             if (spawnedDragon == null)
             {
-                Vector3 position = pose.position +
-                    Vector3.up * placementOffset;
-
                 spawnedDragon = Instantiate(
                     dragonPrefab,
                     position,
-                    Quaternion.LookRotation(
-                        Vector3.ProjectOnPlane(
-                            arCamera.transform.forward,
-                            Vector3.up
-                        ).normalized
-                    )
+                    Quaternion.LookRotation(forward)
                 );
 
                 placementMode = false;
+                HidePlaneVisuals();
             }
-            else if (allowReposition)
-            {
-                spawnedDragon.transform.position = pose.position;
-            }
-
-            DisablePlaneDetection();
         }
 
         public void EnablePlacementMode()
@@ -100,19 +114,50 @@ namespace DragonPet.AR
 
             if (planeManager != null)
                 planeManager.enabled = true;
+
+            RestorePlaneVisuals();
         }
 
-        public void DisablePlaneDetection()
+        private void HidePlaneVisuals()
         {
             if (planeManager == null)
                 return;
 
             foreach (ARPlane plane in planeManager.trackables)
             {
-                plane.gameObject.SetActive(false);
-            }
+                foreach (Renderer renderer in
+                         plane.GetComponentsInChildren<Renderer>())
+                {
+                    renderer.enabled = false;
+                }
 
-            planeManager.enabled = false;
+                foreach (LineRenderer line in
+                         plane.GetComponentsInChildren<LineRenderer>())
+                {
+                    line.enabled = false;
+                }
+            }
+        }
+
+        private void RestorePlaneVisuals()
+        {
+            if (planeManager == null)
+                return;
+
+            foreach (ARPlane plane in planeManager.trackables)
+            {
+                foreach (Renderer renderer in
+                         plane.GetComponentsInChildren<Renderer>())
+                {
+                    renderer.enabled = true;
+                }
+
+                foreach (LineRenderer line in
+                         plane.GetComponentsInChildren<LineRenderer>())
+                {
+                    line.enabled = true;
+                }
+            }
         }
 
         public void RemoveDragon()
