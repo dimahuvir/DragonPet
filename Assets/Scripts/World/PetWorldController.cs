@@ -1,8 +1,9 @@
 
 using UnityEngine;
-using DragonPet.Pet;
+using UnityEngine.EventSystems;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
+using DragonPet.Pet;
 using System.Collections.Generic;
 
 namespace DragonPet.World
@@ -24,16 +25,30 @@ namespace DragonPet.World
             {
                 Touch touch = Input.GetTouch(0);
 
-                if (touch.phase == TouchPhase.Began)
+                if (touch.phase == TouchPhase.Began &&
+                    !IsPointerOverUI(touch.fingerId))
+                {
                     MoveDragonTo(touch.position);
+                }
 
                 return;
             }
 
 #if UNITY_EDITOR
-            if (Input.GetMouseButtonDown(0))
+            if (Input.GetMouseButtonDown(0) &&
+                !IsPointerOverUI(-1))
+            {
                 MoveDragonTo(Input.mousePosition);
+            }
 #endif
+        }
+
+        private bool IsPointerOverUI(int pointerId)
+        {
+            return EventSystem.current != null &&
+                   EventSystem.current.IsPointerOverGameObject(
+                       pointerId
+                   );
         }
 
         public void MoveDragonTo(Vector2 screenPosition)
